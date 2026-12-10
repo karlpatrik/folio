@@ -29,6 +29,7 @@ class Places : public QObject {
     Q_PROPERTY(QVariantList pinned READ pinned NOTIFY changed)
     Q_PROPERTY(QVariantList views READ views NOTIFY changed)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
+    Q_PROPERTY(bool homeAsRow READ homeAsRow WRITE setHomeAsRow NOTIFY changed)
     Q_PROPERTY(QVariantMap mounting READ mounting NOTIFY mountingChanged)
 
 public:
@@ -43,6 +44,13 @@ public:
     QVariantList views() const { return m_views; }
     QVariantList devices() const { return m_devices; }
     QVariantMap mounting() const;
+
+    // Whether Home is a single row in the sidebar, beside Recents and Trash,
+    // rather than a section listing home's folders. Its folders are then
+    // pinned like any others, all but the Library's, which stay listed.
+    // Kept in folio.conf, so every window and the file chooser agree.
+    bool homeAsRow() const { return m_homeAsRow; }
+    void setHomeAsRow(bool asRow);
 
     Q_INVOKABLE void refresh();
 
@@ -62,6 +70,8 @@ public:
     // ~/.config/folio/hidden-in-home, a JSON array.
     Q_INVOKABLE void hideFromHome(const QString &path);
     Q_INVOKABLE void showInHome(const QString &path);
+    // Whether Show in Home would bring `path` back: hidden, and one of the
+    // folders the sidebar lists (with Home as a row, only the Library's).
     Q_INVOKABLE bool hiddenFromHome(const QString &path) const;
     // A folder renamed: its pin (and pins under it), or its place among those
     // hidden from Home, follows it to its new name. Saving either failing says
@@ -141,6 +151,15 @@ private:
     QString legacyBookmarksPath() const;
     QString configPath() const;
     QString hiddenPath() const;
+    QString settingsPath() const;
+    // The XDG folders that make up the Library when they're home's own, by
+    // path, each with its glyph.
+    QHash<QString, QString> readLibraryGlyphs() const;
+    // Whether the sidebar already has a row for `path` without a pin: home
+    // itself, and those of home's folders it lists.
+    bool listed(const QString &path) const;
+    // Whether `path` is among the names left out of the sidebar.
+    bool hidden(const QString &path) const;
     QStringList readHidden() const;
     bool writeHidden(const QStringList &names);
     QList<FolioBookmark> readBookmarks(bool *ok = nullptr, bool *fromLegacy = nullptr) const;
@@ -153,6 +172,9 @@ private:
     bool m_bookmarkImportFailureReported = false;
     // The names of home's folders left out of its section.
     QStringList m_hidden;
+    bool m_homeAsRow = false;
+    // As user-dirs had them at the last refresh.
+    QHash<QString, QString> m_libraryGlyphs;
     QTimer m_poll;
     QFutureWatcher<QList<Mount>> m_mounts;
     // Another refresh was asked for while one was reading.

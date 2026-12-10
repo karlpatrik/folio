@@ -295,6 +295,68 @@ private slots:
         QCOMPARE(names(places), QStringList({"Go", "Omarchy", "Work", "work"}));
     }
 
+    // With Home as one row of the sidebar, home's folders are pinned like
+    // any others, all but the Library's, which keep their rows. The choice
+    // is kept between launches and picked up from another Folio.
+    void placesKeepHomeAsOneRow()
+    {
+        QTemporaryDir home;
+        for (const char *dir : {"Work", "Projects", "Documents", "Music"})
+            QDir(home.path()).mkpath(dir);
+        auto names = [](const QVariantList &rows) {
+            QStringList list;
+            for (const auto &v : rows) list << v.toMap().value("name").toString();
+            return list;
+        };
+        Places places(home.path());
+        QVERIFY(!places.homeAsRow());
+        // Listed under Home, one of its folders isn't pinned as well.
+        QVERIFY(!places.pin(home.filePath("Work")).isEmpty());
+
+        QSignalSpy changed(&places, &Places::changed);
+        places.setHomeAsRow(true);
+        QVERIFY(places.homeAsRow());
+        QCOMPARE(changed.count(), 1);
+        places.setHomeAsRow(true);
+        QCOMPARE(changed.count(), 1);
+
+        // No longer listed, it is; the Library's folders and home itself
+        // still have their rows.
+        QCOMPARE(places.pin(home.filePath("Work")), QString());
+        QCOMPARE(names(places.pinned()), QStringList({"Work"}));
+        QVERIFY(!places.pin(home.filePath("Documents")).isEmpty());
+        QVERIFY(!places.pin(home.path()).isEmpty());
+        QCOMPARE(names(places.library()), QStringList({"Documents", "Music"}));
+
+        // Hidden from the Library, a folder can be pinned, and Show in Home
+        // would bring it back. A folder with no row to come back to isn't
+        // offered that.
+        places.hideFromHome(home.filePath("Music"));
+        QVERIFY(places.hiddenFromHome(home.filePath("Music")));
+        QCOMPARE(places.pin(home.filePath("Music")), QString());
+        places.hideFromHome(home.filePath("Projects"));
+        QVERIFY(!places.hiddenFromHome(home.filePath("Projects")));
+
+        // Kept between launches.
+        Places again(home.path());
+        QVERIFY(again.homeAsRow());
+        QCOMPARE(names(again.pinned()), QStringList({"Work", "Music"}));
+
+        // Changed by another Folio, it's found at the next refresh. Back
+        // under Home, Work isn't shown among the pins too, though its pin
+        // is kept; hidden from Home, Music's pin still is.
+        again.setHomeAsRow(false);
+        QSignalSpy told(&places, &Places::changed);
+        places.refresh();
+        QCOMPARE(told.count(), 1);
+        QVERIFY(!places.homeAsRow());
+        QCOMPARE(names(places.places()), QStringList({"Work"}));
+        QCOMPARE(names(places.pinned()), QStringList({"Music"}));
+        QVERIFY(places.hiddenFromHome(home.filePath("Projects")));
+        places.setHomeAsRow(true);
+        QCOMPARE(names(places.pinned()), QStringList({"Work", "Music"}));
+    }
+
     void importingPinsReportsWhenFolioCannotSaveThem()
     {
         QTemporaryDir home;

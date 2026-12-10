@@ -8220,6 +8220,109 @@ private slots:
         QTRY_COMPARE(top(label("Home")), start);
     }
 
+    // Hide Folders in Home's menu makes Home one row that leads the sidebar,
+    // with Recents and Trash after it, then the Library and the pins: home's
+    // folders are no longer listed, and are pinned like any others. Show
+    // Folders brings the section of them back.
+    void sidebarKeepsHomeAsOneRow()
+    {
+        QTemporaryDir home;
+        for (const char *dir : {"Documents", "apps", "Work"})
+            QVERIFY(QDir(home.path()).mkpath(dir));
+        const QString work = home.filePath("Work");
+
+        FolioWindowFixture f(home.path(), work, QStringLiteral("columns"), QSize(1100, 640), 0);
+        QVERIFY(f.ready);
+        auto label = [&](const QString &text) -> QQuickItem * {
+            return findVisibleItem(f.sidebar, [&](QQuickItem *it) {
+                return it->property("text").toString() == text && it->metaObject()->indexOfProperty("first") >= 0;
+            });
+        };
+        auto row = [&](const QString &text) -> QQuickItem * {
+            return findVisibleItem(f.sidebar, [&](QQuickItem *it) {
+                return it->property("text").toString() == text && it->metaObject()->indexOfProperty("keyed") >= 0;
+            });
+        };
+        auto top = [&](QQuickItem *item) { return item->mapToItem(f.sidebar, QPointF(0, 0)).y(); };
+        auto homeMenu = [&]() -> QObject * {
+            for (QQuickItem *child : f.sidebar->findChildren<QQuickItem *>())
+                if (child->property("source").toUrl().toString().endsWith("HomeMenu.qml"))
+                    return child->property("item").value<QObject *>();
+            return nullptr;
+        };
+
+        // 1. Home starts as the section of its folders, whose label has the
+        //    menu that hides them.
+        QQuickItem *homeLabel = nullptr;
+        QTRY_VERIFY((homeLabel = label("Home")) != nullptr);
+        QVERIFY(!row("Home") && row("Apps") && row("Work") && label("Views"));
+        const qreal start = top(label("Library"));
+        QTest::mouseClick(f.window, Qt::RightButton, {},
+                          homeLabel->mapToScene(QPointF(homeLabel->width() / 2, homeLabel->height() / 2)).toPoint());
+        QObject *menu = nullptr;
+        QTRY_VERIFY((menu = homeMenu()) != nullptr && menu->property("opened").toBool());
+        QCOMPARE(menuItemAt(menu, 0)->property("text").toString(), QStringLiteral("Hide Folders"));
+        clickMenuItem(f.window, menu, 0);
+        QTRY_VERIFY(f.places.homeAsRow());
+
+        // 2. Home, Recents and Trash lead, then the Library; home's other
+        //    folders and the sections they and the views had are gone.
+        QTRY_VERIFY(row("Home") != nullptr);
+        QVERIFY(row("Recents") && row("Trash") && label("Library") && row("Documents"));
+        QVERIFY(!label("Home") && !label("Views") && !row("Apps") && !row("Work"));
+        QCOMPARE(row("Home")->property("glyph").toString(), QStringLiteral("home"));
+        QTRY_COMPARE(top(row("Home")), start);
+        QTRY_VERIFY(top(row("Home")) < top(row("Recents")));
+        QTRY_VERIFY(top(row("Recents")) < top(row("Trash")));
+        QTRY_VERIFY(top(row("Trash")) < top(label("Library")));
+        QTRY_VERIFY(top(label("Library")) < top(row("Documents")));
+
+        // 3. Home is lit anywhere in home that no other row holds.
+        QTRY_VERIFY(row("Home")->property("active").toBool());
+        f.backend->navigate(home.filePath("Documents"));
+        QTRY_VERIFY(row("Documents")->property("active").toBool());
+        QVERIFY(!row("Home")->property("active").toBool());
+
+        // 4. The keyboard starts on the row for the folder shown and goes up
+        //    through Trash and Recents to Home, which ⏎ opens.
+        QTest::keyClick(f.window, Qt::Key_Tab);
+        QTRY_VERIFY(f.sidebar->hasActiveFocus());
+        QTRY_VERIFY(row("Documents")->property("keyed").toBool());
+        QTest::keyClick(f.window, Qt::Key_Up);
+        QTRY_VERIFY(row("Trash")->property("keyed").toBool());
+        QTest::keyClick(f.window, Qt::Key_Up);
+        QTRY_VERIFY(row("Recents")->property("keyed").toBool());
+        QTest::keyClick(f.window, Qt::Key_Up);
+        QTRY_VERIFY(row("Home")->property("keyed").toBool());
+        QTest::keyClick(f.window, Qt::Key_Return);
+        QTRY_COMPARE(f.backend->path(), home.path());
+        QTRY_VERIFY(!f.sidebar->hasActiveFocus());
+
+        // 5. One of home's folders is pinned like any other now, under the
+        //    Library.
+        QCOMPARE(f.places.pin(work), QString());
+        QTRY_VERIFY(row("Work") != nullptr);
+        QVERIFY(label("Pinned"));
+        QTRY_VERIFY(top(row("Documents")) < top(label("Pinned")));
+        QTRY_VERIFY(top(label("Pinned")) < top(row("Work")));
+
+        // 6. Alt+⏎ on Home's row opens its menu, whose Show Folders brings
+        //    the section back, with Work a folder of Home's again, once.
+        QTest::keyClick(f.window, Qt::Key_Tab);
+        QTRY_VERIFY(f.sidebar->hasActiveFocus());
+        QTRY_VERIFY(row("Home")->property("keyed").toBool());
+        QTest::keyClick(f.window, Qt::Key_Return, Qt::AltModifier);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(menuItemAt(menu, 0)->property("text").toString(), QStringLiteral("Show Folders"));
+        clickMenuItem(f.window, menu, 0);
+        QTRY_VERIFY(!f.places.homeAsRow());
+        QTRY_VERIFY(label("Home") != nullptr);
+        QVERIFY(!row("Home") && row("Apps") && row("Work") && label("Views") && !label("Pinned"));
+        QTRY_COMPARE(top(label("Library")), start);
+        QTRY_VERIFY(top(label("Home")) < top(row("Work")));
+        QTRY_VERIFY(top(row("Work")) < top(label("Views")));
+    }
+
     // Navigating with the keyboard suppresses mouse hover highlights, and
     // navigating with the mouse suppresses keyboard-only focus highlights.
     void keyboardNavigationHidesMouseHoverAndMouseHidesKeyboardHighlights()
