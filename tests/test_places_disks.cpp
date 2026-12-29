@@ -355,6 +355,23 @@ private slots:
         QVERIFY(places.hiddenFromHome(home.filePath("Projects")));
         places.setHomeAsRow(true);
         QCOMPARE(names(places.pinned()), QStringList({"Work", "Music"}));
+
+        // A save that fails says so, and changes nothing.
+        const QString settings = home.filePath(".config/folio");
+        QVERIFY(QFile::setPermissions(settings, QFile::ReadOwner | QFile::ExeOwner));
+        QSignalSpy failed(&places, &Places::failed);
+        QSignalSpy untold(&places, &Places::changed);
+        places.setHomeAsRow(false);
+        QVERIFY(QFile::setPermissions(settings, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QCOMPARE(failed.count(), 1);
+        QVERIFY(failed.last().first().toString().startsWith("Couldn't save the sidebar's layout"));
+        QCOMPARE(untold.count(), 0);
+        QVERIFY(places.homeAsRow());
+        QCOMPARE(names(places.pinned()), QStringList({"Work", "Music"}));
+        // Nor is it found later, by a refresh or by the next Folio.
+        places.refresh();
+        QVERIFY(places.homeAsRow());
+        QVERIFY(Places(home.path()).homeAsRow());
     }
 
     void importingPinsReportsWhenFolioCannotSaveThem()

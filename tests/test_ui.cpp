@@ -8323,6 +8323,66 @@ private slots:
         QTRY_VERIFY(top(row("Work")) < top(label("Views")));
     }
 
+    // Home as one row is lit anywhere in home that no other row holds, and
+    // a plugin's row holds the folder it opens: in there the plugin's row
+    // is lit, alone.
+    void homeAsOneRowLeavesAPluginItsFolder()
+    {
+        QTemporaryDir home, pluginsDir;
+        QVERIFY(QDir(home.path()).mkpath("Synced/inner"));
+        QVERIFY(QDir(home.path()).mkpath("Work"));
+        const QString synced = QDir(home.path()).canonicalPath() + "/Synced";
+        const QString work = QDir(home.path()).canonicalPath() + "/Work";
+        writePlugin(pluginsDir.path(), "box",
+                    R"({"folio": 1, "poll": {"command": ["./poll"], "every": 86400}, "section": {"title": "Box"}})",
+                    {{"poll", ("#!/bin/sh\necho '{\"items\": [{\"id\": \"box\", \"name\": \"Box folder\", \"open\": {\"path\": \""
+                               + synced + "\"}}]}'\n").toUtf8()}});
+
+        Theme theme(home.filePath("theme"));
+        Backend backend(QDir(home.path()).canonicalPath());
+        Places places(QDir(home.path()).canonicalPath());
+        places.setHomeAsRow(true);
+        QVERIFY(places.homeAsRow());
+        FileOps fileOps;
+        Plugins plugins("en", {pluginsDir.path()}, home.filePath("folio.conf"));
+        QTRY_COMPARE(plugins.sections().size(), 1);
+        Translator translator(home.filePath("language"), home.path());
+
+        QmlTestHost host;
+        host.setContextProperty("theme", &theme);
+        host.setContextProperty("translator", &translator);
+        host.setContextProperty("backend", &backend);
+        host.setContextProperty("places", &places);
+        host.setContextProperty("fileOps", &fileOps);
+        host.setContextProperty("plugins", &plugins);
+        host.setContextProperty("chooser", static_cast<QObject *>(nullptr));
+        QVERIFY2(host.loadData(R"qml(
+            import QtQuick
+            Window {
+                width: 400; height: 600; visible: true
+                Sidebar { objectName: "sidebar"; width: 190; height: 600; target: backend }
+            }
+        )qml", QUrl("qrc:/FolioUI/HomeRowPluginTest.qml")), qPrintable(host.lastError));
+        QVERIFY(host.window);
+        auto *sidebar = host.window->findChild<QQuickItem *>("sidebar");
+        QVERIFY(sidebar);
+        auto lit = [&](const QString &text) {
+            QQuickItem *row = findVisibleItem(sidebar, [&](QQuickItem *it) {
+                return it->property("text").toString() == text && it->metaObject()->indexOfProperty("keyed") >= 0;
+            });
+            return row && row->property("active").toBool();
+        };
+
+        backend.navigate(work);
+        QTRY_VERIFY(lit("Home"));
+        QVERIFY(!lit("Box folder"));
+        backend.navigate(synced + "/inner");
+        QTRY_VERIFY(lit("Box folder"));
+        QVERIFY(!lit("Home"));
+        backend.navigate(work);
+        QTRY_VERIFY(lit("Home") && !lit("Box folder"));
+    }
+
     // Navigating with the keyboard suppresses mouse hover highlights, and
     // navigating with the mouse suppresses keyboard-only focus highlights.
     void keyboardNavigationHidesMouseHoverAndMouseHidesKeyboardHighlights()

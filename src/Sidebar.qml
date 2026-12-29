@@ -111,6 +111,8 @@ Rectangle {
         const here = sidebar.target.path
         return root.length > 0 && (here === root || here.startsWith(root + "/"))
     }
+    // One of them holds the folder shown, so Home as one row isn't lit too.
+    readonly property bool heldByPlugin: pluginRows.some(row => !!row.root && inside(row.root))
 
     function focusSidebar() {
         // Start on the row for where we are (a plugin's item for anywhere
@@ -564,7 +566,7 @@ Rectangle {
                 dropPath: places.home
                 text: qsTr("Home")
                 glyph: "home"
-                active: sidebar.activePath === places.home
+                active: sidebar.activePath === places.home && !sidebar.heldByPlugin
                 onClicked: sidebar.go(places.home)
                 TapHandler {
                     acceptedButtons: Qt.RightButton

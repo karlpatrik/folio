@@ -196,7 +196,21 @@ void Places::setHomeAsRow(bool asRow) {
     if (asRow == m_homeAsRow)
         return;
     QDir().mkpath(QFileInfo(settingsPath()).absolutePath());
-    QSettings(settingsPath(), QSettings::IniFormat).setValue("homeAsRow", asRow);
+    QSettings settings(settingsPath(), QSettings::IniFormat);
+    const QVariant before = settings.value("homeAsRow");
+    settings.setValue("homeAsRow", asRow);
+    settings.sync();
+    // Not saved, it would be back as it was at the next launch: say so,
+    // and leave the sidebar as it is. Qt keeps what it couldn't write for
+    // every QSettings on the file, to try again, so it's taken back too.
+    if (settings.status() != QSettings::NoError) {
+        if (before.isValid())
+            settings.setValue("homeAsRow", before);
+        else
+            settings.remove("homeAsRow");
+        emit failed(tr("Couldn't save the sidebar's layout to %1.").arg(settingsPath()));
+        return;
+    }
     m_homeAsRow = asRow;
     // Home's folders are pins in one and rows of Home in the other.
     refreshPinned();
