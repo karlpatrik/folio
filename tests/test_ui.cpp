@@ -7135,8 +7135,23 @@ private slots:
             drag(f, -30);
             QTRY_COMPARE(f.sidebar->width(), 220.0);
 
-            // 2. It stops where its rows and the buttons at its foot still
-            //    fit, and at two fifths of the window.
+            // The edge is caught on the line and the sidebar's side of it:
+            // a press on the first pixel of the files is theirs, as it was.
+            auto *grip = f.window->findChild<QQuickItem *>("sidebarEdge");
+            QVERIFY(grip);
+            const qreal filesStart = f.pane->mapToScene(QPointF(0, 0)).x();
+            QCOMPARE(grip->mapToScene(QPointF(grip->width(), 0)).x(), filesStart);
+            QVERIFY(grip->mapToScene(QPointF(0, 0)).x() > filesStart - 12);
+            const QPoint inFiles(int(filesStart), int(grip->mapToScene(QPointF(0, grip->height() / 2)).y()));
+            QTest::mousePress(f.window, Qt::LeftButton, {}, inFiles);
+            QTest::mouseMove(f.window, inFiles + QPoint(20, 0));
+            QTest::mouseMove(f.window, inFiles + QPoint(40, 0));
+            QTest::mouseRelease(f.window, Qt::LeftButton, {}, inFiles + QPoint(40, 0));
+            QCOMPARE(f.window->property("sidebarWidth").toReal(), 220.0);
+
+            // 2. It stops where the buttons at its foot still fit (a longer
+            //    name is cut short, as it is at any width), and at two
+            //    fifths of the window.
             drag(f, -600);
             QTRY_COMPARE(f.sidebar->width(), 140.0);
             QQuickItem *buttons = findViewButtons(f.sidebar);
@@ -7168,6 +7183,8 @@ private slots:
             drag(f, -45);
             QTRY_COMPARE(f.sidebar->width(), 235.0);
             QTRY_COMPARE(f.sidebar->mapToScene(QPointF(0, 0)).x(), 1100.0 - 235.0);
+            // There the files end at the line, and the edge is caught from it on.
+            QCOMPARE(grip->mapToScene(QPointF(0, 0)).x(), f.sidebar->mapToScene(QPointF(0, 0)).x() - 1);
             QGuiApplication::setLayoutDirection(Qt::LeftToRight);
             QTRY_COMPARE(f.sidebar->mapToScene(QPointF(0, 0)).x(), 0.0);
 
@@ -7191,6 +7208,20 @@ private slots:
         drag(again, -80);
         QTRY_COMPARE(again.sidebar->width(), 360.0);
         QCOMPARE(again.window->property("sidebarWidth").toReal(), 180.0);
+
+        // 8. Two fifths of a window this narrow for its text (a file
+        //    chooser's size) is less than the sidebar comes with: there it
+        //    stays as it comes, and can only be made narrower.
+        drag(again, 200);
+        QTRY_COMPARE(again.sidebar->width(), 440.0);
+        again.window->resize(875, 640);
+        QTRY_COMPARE(again.sidebar->width(), 380.0);
+        drag(again, 100);
+        QTRY_COMPARE(again.window->property("sidebarWidth").toReal(), 190.0);
+        QCOMPARE(again.sidebar->width(), 380.0);
+        drag(again, -80);
+        QTRY_COMPARE(again.sidebar->width(), 300.0);
+        QCOMPARE(again.window->property("sidebarWidth").toReal(), 150.0);
     }
 
     // The path bar's back and forward buttons go through the history, as

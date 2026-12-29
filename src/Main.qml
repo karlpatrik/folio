@@ -73,7 +73,8 @@ ApplicationWindow {
     // How wide the sidebar is at the usual text size: as it comes until its
     // edge is dragged, then as wide as it was left. A window too narrow for
     // a wide one (a tiled window, a file chooser) shows it at two fifths of
-    // its own width, and keeps the width that was chosen.
+    // its own width, though never narrower than it comes, and keeps the
+    // width that was chosen.
     readonly property real sidebarDefault: 190
     readonly property real sidebarNarrowest: 140
     readonly property real sidebarWidest: Math.max(sidebarDefault, width * 0.4 / theme.textScale)
@@ -228,14 +229,17 @@ ApplicationWindow {
         }
 
         // The sidebar's edge: dragged, it makes the sidebar wider or narrower,
-        // and a double click puts it back as it came. Wider than the line it
-        // lies over, so it's easy to catch.
+        // and a double click puts it back as it came. Wider than the line, so
+        // it's easy to catch, and all of that on the sidebar's side, in the
+        // margin its rows keep from the line: among the files a click picks a
+        // row from the first pixel after the line, so nothing there is covered.
         MouseArea {
             id: sidebarEdge
             objectName: "sidebarEdge"
-            x: sidebarLine.x - 4
+            readonly property int reach: 7
+            x: LayoutMirroring.enabled ? sidebarLine.x : sidebarLine.x - reach
             y: sidebarLine.y
-            width: sidebarLine.width + 8
+            width: sidebarLine.width + reach
             height: sidebarLine.height
             cursorShape: Qt.SplitHCursor
             preventStealing: true
